@@ -1,4 +1,4 @@
-name: Translate full game localization to Persian (offline)
+name: Translate full game localization to Persian (NLLB offline)
 
 on:
   workflow_dispatch:
@@ -23,15 +23,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install offline translation engine
+      - name: Cache NLLB model weights
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface/hub
+          key: nllb-200-distilled-600m-v1
+      - name: Install CPU translation engine
         run: |
           python -m pip install --upgrade pip
-          python -m pip install argostranslate
-      - name: Translate strings with Argos offline model
+          python -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install "transformers<5" sentencepiece accelerate
+      - name: Translate strings with NLLB offline model
         shell: bash
         run: |
           set +e
-          python3 tools/translate_fa.py --limit 50000 --checkpoint 250
+          python3 tools/translate_fa.py --limit 50000 --checkpoint 100 --batch-size 8 --max-seconds 18000
           status=$?
           echo "TRANSLATOR_EXIT_CODE=$status"
           exit 0
@@ -42,7 +48,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add translations/fa.json
           if ! git diff --cached --quiet; then
-            git commit -m "Save offline Persian localization progress"
+            git commit -m "Save NLLB Persian localization progress"
             git push
           else
             echo "No translation checkpoint changes to commit."

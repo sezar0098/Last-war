@@ -1,4 +1,4 @@
-name: Translate full game localization to Persian
+name: Translate full game localization to Persian (offline)
 
 on:
   workflow_dispatch:
@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: last-war-persian-translation
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   translate:
@@ -23,42 +23,54 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Translate in checkpointed batches
+      - name: Install offline translation engine
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install argostranslate
+      - name: Translate strings with Argos offline model
         shell: bash
         run: |
-          set -e
-          batch=0
-          while true; do
-            pending=$(python3 tools/translate_fa.py --count)
-            echo "Untranslated IDs: $pending"
-            if [ "$pending" -eq 0 ]; then
-              break
-            fi
-            set +e
-            python3 tools/translate_fa.py --limit 100
-            status=$?
-            set -e
-            if [ "$status" -ne 0 ]; then
-              echo "Translation batch had errors; successful entries were saved. Stop for diagnosis."
-              break
-            fi
-            batch=$((batch + 1))
-            if [ "$batch" -ge 250 ]; then
-              echo "Safety stop after 250 batches; rerun workflow to continue."
-              break
-            fi
-          done
-      - name: Build Persian localization pack
+          set +e
+          python3 tools/translate_fa.py --limit 50000 --checkpoint 250
+          status=$?
+          echo "TRANSLATOR_EXIT_CODE=$status"
+          exit 0
+      - name: Save translation checkpoint to repository
         if: always()
         run: |
-          python3 tools/build_fa.py en.bytes translations/fa.json extracted-fa.bytes
-      - name: Upload complete Persian localization sources
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add translations/fa.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Save offline Persian localization progress"
+            git push
+          else
+            echo "No translation checkpoint changes to commit."
+          fi
+      - name: Check translation completeness
+        id: completeness
         if: always()
+        shell: bash
+        run: |
+          pending=$(python3 tools/translate_fa.py --count)
+          echo "pending=$pending" >> "$GITHUB_OUTPUT"
+          echo "Untranslated unique strings: $pending"
+      - name: Build Persian localization pack
+        if: steps.completeness.outputs.pending == '0'
+        run: python3 tools/build_fa.py en.bytes translations/fa.json extracted-fa.bytes
+      - name: Upload complete Persian localization
+        if: steps.completeness.outputs.pending == '0'
         uses: actions/upload-artifact@v4
         with:
           name: last-war-persian-localization
           path: |
             translations/fa.json
             extracted-fa.bytes
-          if-no-files-found: ignore
+          retention-days: 30
+      - name: Upload incomplete checkpoint for continuation
+        if: steps.completeness.outputs.pending != '0'
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-war-persian-progress
+          path: translations/fa.json
           retention-days: 30

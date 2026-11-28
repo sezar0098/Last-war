@@ -23,59 +23,53 @@ jobs:
         shell: bash
         run: |
           python3 - <<'PY'
-          import pathlib, re, hashlib, gzip, zipfile, io, zlib
-          def show(label, data, limit=100):
-              print(f"\\n--- {label}: {len(data)} bytes ---")
-              print("MAGIC:", data[:32].hex(" "))
-              # Scan printable ASCII and UTF-8 sequences
-              ascii_runs = re.findall(rb'[\x20-\x7e]{4,}', data)
-              print("ASCII STRINGS:")
-              for s in ascii_runs[:limit]:
-                  print(s[:250].decode("ascii", "replace"))
-              utf_runs = []
-              for m in re.finditer(rb'[\x20-\x7e\x80-\xff]{4,}', data):
-                  try:
-                      t = m.group().decode("utf-8")
-                  except UnicodeDecodeError:
-                      continue
-                  if any(ord(c) > 127 for c in t):
-                      utf_runs.append(t[:250])
-              if utf_runs:
-                  print("UTF8 STRINGS:")
-                  for t in utf_runs[:limit]:
-                      print(t)
+          import pathlib, gzip, zipfile, io, hashlib, re
+          out = []
+          def log(*args):
+              s = " ".join(map(str, args))
+              print(s)
+              out.append(s)
+          def inspect(label, data):
+              log("CONTENT", label, "bytes=", len(data), "magic=", data[:24].hex())
+              strings = re.findall(rb'[\x20-\x7e]{5,}', data)
+              log("ASCII_COUNT", label, len(strings))
+              for item in strings[:250]:
+                  log(item[:300].decode("ascii", "replace"))
           for p in pathlib.Path(".").rglob("*"):
-              if not p.is_file():
+              if not p.is_file() or ".git" in p.parts or ".github" in p.parts:
+                  continue
+              if p.name not in ("en.bin", "en.bytes") and p.suffix != ".data":
                   continue
               b = p.read_bytes()
-              if p.name in ("en.bin", "en.bytes"):
-                  print(f"\\nFILE {p} size={len(b)} sha256={hashlib.sha256(b).hexdigest()}")
-                  if b[:2] == b"\\x1f\\x8b":
+              log("FILE", p, "size=", len(b), "sha256=", hashlib.sha256(b).hexdigest(), "magic=", b[:24].hex())
+              candidates = [("raw", b)]
+              if b[:2] == bytes([31,139]):
+                  try:
+                      d = gzip.decompress(b)
+                      candidates.append(("gzip", d))
+                      log("GZIP_OK", p, "decompressed_bytes=", len(d), "magic=", d[:24].hex())
+                  except Exception as e:
+                      log("GZIP_ERROR", repr(e))
+              for kind, d in candidates:
+                  inspect(str(p) + ":" + kind, d)
+                  if d[:4] == bytes([80,75,3,4]):
                       try:
-                          d = gzip.decompress(b)
-                          show(str(p) + " GZIP-DECOMPRESSED", d, 200)
-                          if d[:4] == b"PK\\x03\\x04":
-                              with zipfile.ZipFile(io.BytesIO(d)) as z:
-                                  print("ZIP ENTRIES:", z.namelist()[:200])
-                                  for n in z.namelist()[:40]:
-                                      if not n.endswith("/"):
-                                          x = z.read(n)
-                                          show(n, x, 60)
+                          with zipfile.ZipFile(io.BytesIO(d)) as z:
+                              log("ZIP_OK", p, kind, "entries=", len(z.namelist()))
+                              for info in z.infolist()[:150]:
+                                  log("ZIP_ENTRY", info.filename, info.file_size, info.compress_size)
+                                  if not info.is_dir() and info.file_size < 2000000:
+                                      x = z.read(info.filename)
+                                      inspect("ZIP:" + info.filename, x)
                       except Exception as e:
-                          print("GZIP ERROR:", repr(e))
-                  else:
-                      show(str(p), b, 200)
-              elif p.suffix == ".data":
-                  print(f"\\nTABLE {p} size={len(b)} sha256={hashlib.sha256(b).hexdigest()}")
-                  if b[:4] == b"PK\\x03\\x04":
-                      with zipfile.ZipFile(io.BytesIO(b)) as z:
-                          print("ZIP ENTRIES:")
-                          for info in z.infolist():
-                              print(info.filename, info.file_size, info.compress_size)
-                          for info in z.infolist():
-                              if not info.is_dir():
-                                  x = z.read(info.filename)
-                                  show("TABLE/" + info.filename, x, 30)
-                  else:
-                      show(str(p), b, 200)
+                          log("ZIP_ERROR", repr(e))
+          pathlib.Path("localization-inspection.txt").write_text("\n".join(out), encoding="utf-8")
           PY
+          echo "Inspection report generated."
+          sed -n '1,500p' localization-inspection.txt
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: localization-inspection
+          path: localization-inspection.txt
+          retention-days: 7

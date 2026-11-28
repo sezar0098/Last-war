@@ -27,8 +27,6 @@ jobs:
         shell: bash
         run: |
           set -e
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           batch=0
           while true; do
             pending=$(python3 tools/translate_fa.py --count)
@@ -40,11 +38,6 @@ jobs:
             python3 tools/translate_fa.py --limit 1000
             status=$?
             set -e
-            if ! git diff --quiet -- translations/fa.json; then
-              git add translations/fa.json
-              git commit -m "Translate Persian localization batch $((batch + 1))"
-              git push
-            fi
             if [ "$status" -ne 0 ]; then
               echo "Translation batch had errors; successful entries were saved. Stop for diagnosis."
               break
@@ -58,14 +51,14 @@ jobs:
       - name: Build Persian localization pack
         if: always()
         run: |
-          if [ -f translations/fa.json ]; then
-            python3 tools/build_fa.py en.bytes translations/fa.json extracted-fa.bytes
-          fi
-      - name: Upload current Persian pack
+          python3 tools/build_fa.py en.bytes translations/fa.json extracted-fa.bytes
+      - name: Upload complete Persian localization sources
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: last-war-persian-localization
-          path: extracted-fa.bytes
+          path: |
+            translations/fa.json
+            extracted-fa.bytes
           if-no-files-found: ignore
           retention-days: 30

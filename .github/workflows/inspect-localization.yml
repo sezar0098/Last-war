@@ -56,38 +56,6 @@ jobs:
                       print("TABLE_ARCHIVE_OK", "entries=", len(infos), "bytes=", p.stat().st_size)
           PY
           ls -lh extracted
-      - name: Translate game text into Persian in saved batches
-        shell: bash
-        run: |
-          set -e
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          batch=0
-          while true; do
-            pending=$(python3 tools/translate_fa.py --count)
-            echo "Untranslated IDs: $pending"
-            if [ "$pending" -eq 0 ]; then
-              break
-            fi
-            set +e
-            python3 tools/translate_fa.py --limit 1000
-            status=$?
-            set -e
-            if ! git diff --quiet -- translations/fa.json; then
-              git add translations/fa.json
-              git commit -m "Translate Persian localization batch $((batch + 1))"
-              git push
-            fi
-            if [ "$status" -ne 0 ]; then
-              echo "Translation batch had errors; successful entries were saved. Stop for diagnosis."
-              break
-            fi
-            batch=$((batch + 1))
-            if [ "$batch" -ge 250 ]; then
-              echo "Safety stop after 250 batches."
-              break
-            fi
-          done
       - name: Build Persian localization pack
         if: always()
         run: python3 tools/build_fa.py en.bytes translations/fa.json extracted/fa.bytes

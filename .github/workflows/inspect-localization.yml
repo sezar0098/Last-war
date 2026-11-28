@@ -56,6 +56,8 @@ jobs:
                       print("TABLE_ARCHIVE_OK", "entries=", len(infos), "bytes=", p.stat().st_size)
           PY
           ls -lh extracted
+      - name: Build Persian fallback pack
+        run: python3 tools/build_fa.py en.bytes translations/fa.json extracted/fa.bytes
       - name: Upload extracted sources
         uses: actions/upload-artifact@v4
         with:

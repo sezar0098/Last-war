@@ -2,6 +2,10 @@ name: Translate full game localization to Persian
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'tools/translate_fa.py'
+      - '.github/workflows/translate-persian.yml'
 
 permissions:
   contents: write
@@ -32,11 +36,18 @@ jobs:
             if [ "$pending" -eq 0 ]; then
               break
             fi
+            set +e
             python3 tools/translate_fa.py --limit 1000
+            status=$?
+            set -e
             if ! git diff --quiet -- translations/fa.json; then
               git add translations/fa.json
               git commit -m "Translate Persian localization batch $((batch + 1))"
               git push
+            fi
+            if [ "$status" -ne 0 ]; then
+              echo "Translation batch had errors; successful entries were saved. Stop for diagnosis."
+              break
             fi
             batch=$((batch + 1))
             if [ "$batch" -ge 250 ]; then

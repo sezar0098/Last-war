@@ -71,26 +71,25 @@ def translate_one(translation, value):
     if not value.strip() or value.strip() == "N/A" or SKIP_RE.fullmatch(value):
         return value
 
-    protected = []
-
-    def protect(match):
-        token = f"ZXQKEEPALPHA{len(protected)}OMEGAQXZ"
-        protected.append((token, match.group(0)))
-        return token
-
-    prepared = PROTECTED_RE.sub(protect, value)
-    result = translation.translate(prepared)
-    for token, original in protected:
-        if token not in result:
-            raise ValueError(f"Offline model changed protected token {token}")
-        result = result.replace(token, original)
-    return result
+    # Translate only the human-readable text between tags/placeholders.
+    # This keeps game markup and formatting tokens byte-for-byte intact.
+    pieces = []
+    cursor = 0
+    for match in PROTECTED_RE.finditer(value):
+        segment = value[cursor:match.start()]
+        pieces.append(translation.translate(segment) if segment.strip() else segment)
+        pieces.append(match.group(0))
+        cursor = match.end()
+    tail = value[cursor:]
+    pieces.append(translation.translate(tail) if tail.strip() else tail)
+    return "".join(pieces)
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=50000)
     parser.add_argument("--checkpoint", type=int, default=250)
+    parser.add_argument("--max-seconds", type=int, default=18000, help="Stop cleanly before the Actions job timeout.")
     parser.add_argument("--count", action="store_true")
     args = parser.parse_args()
 
@@ -116,6 +115,9 @@ def main():
     started = time.time()
 
     for index, (value, keys) in enumerate(pending[:args.limit], 1):
+        if time.time() - started >= args.max_seconds:
+            print("TIME_BUDGET_REACHED; saving checkpoint and stopping cleanly.", flush=True)
+            break
         try:
             translated = translate_one(translation, value)
             for key in keys:

@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: last-war-persian-translation
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   translate:

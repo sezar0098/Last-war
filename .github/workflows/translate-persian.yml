@@ -1,0 +1,60 @@
+name: Translate full game localization to Persian
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: last-war-persian-translation
+  cancel-in-progress: false
+
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Translate in checkpointed batches
+        shell: bash
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          batch=0
+          while true; do
+            pending=$(python3 tools/translate_fa.py --count)
+            echo "Untranslated IDs: $pending"
+            if [ "$pending" -eq 0 ]; then
+              break
+            fi
+            python3 tools/translate_fa.py --limit 1000
+            if ! git diff --quiet -- translations/fa.json; then
+              git add translations/fa.json
+              git commit -m "Translate Persian localization batch $((batch + 1))"
+              git push
+            fi
+            batch=$((batch + 1))
+            if [ "$batch" -ge 250 ]; then
+              echo "Safety stop after 250 batches; rerun workflow to continue."
+              break
+            fi
+          done
+      - name: Build Persian localization pack
+        if: always()
+        run: |
+          if [ -f translations/fa.json ]; then
+            python3 tools/build_fa.py en.bytes translations/fa.json extracted-fa.bytes
+          fi
+      - name: Upload current Persian pack
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: last-war-persian-localization
+          path: extracted-fa.bytes
+          if-no-files-found: ignore
+          retention-days: 30

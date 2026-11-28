@@ -17,7 +17,7 @@ from pathlib import Path
 
 SOURCE = Path("en.bytes")
 TARGET = Path("translations/fa.json")
-WORKERS = 8
+WORKERS = 2
 LOCK = threading.Lock()
 PLACEHOLDER_RE = re.compile(r"\{\d+\}|%[sdif]|\\\\n|<[^>]+>")
 SKIP_RE = re.compile(r"^[\s\d\W_]+$", re.UNICODE)
@@ -54,12 +54,12 @@ def translate_one(value):
     })
     url = "https://translate.googleapis.com/translate_a/single?" + params
     last_error = None
-    for attempt in range(5):
+    for attempt in range(3):
         try:
             req = urllib.request.Request(url, headers={
                 "User-Agent": "Mozilla/5.0 (compatible; LastWarLocalization/1.0)"
             })
-            with urllib.request.urlopen(req, timeout=30) as response:
+            with urllib.request.urlopen(req, timeout=12) as response:
                 data = json.loads(response.read().decode("utf-8"))
             result = "".join(part[0] for part in data[0] if part and part[0])
             for token, original in protected:
@@ -69,7 +69,7 @@ def translate_one(value):
             return result
         except Exception as exc:
             last_error = exc
-            time.sleep(min(2 ** attempt, 16))
+            time.sleep(min(2 ** attempt, 6))
     raise RuntimeError(f"Translation failed after retries: {last_error}")
 
 def main():
@@ -106,8 +106,8 @@ def main():
                 completed[value] = future.result()
             except Exception as exc:
                 errors.append((value, str(exc)))
-            if len(completed) % 50 == 0:
-                print(f"Translated {len(completed)}/{len(batch)} in this batch", flush=True)
+            if (len(completed) + len(errors)) % 10 == 0:
+                print(f"Progress: {len(completed)} translated, {len(errors)} failed, {len(batch)} total in this batch", flush=True)
 
     for value, keys in batch:
         if value in completed:

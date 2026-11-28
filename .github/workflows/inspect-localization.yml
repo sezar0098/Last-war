@@ -1,0 +1,49 @@
+name: Inspect game localization binaries
+
+on:
+  push:
+    paths:
+      - 'locale/**'
+      - 'table/**'
+      - 'en.bin'
+      - 'en.bytes'
+      - '*.data'
+      - '.github/workflows/inspect-localization.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect binary headers and extract readable strings
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, hashlib, collections
+          candidates = [p for p in pathlib.Path('.').rglob('*') if p.is_file() and (p.name in ('en.bin','en.bytes') or p.suffix == '.data')]
+          for p in candidates:
+              b = p.read_bytes()
+              print('\\n' + '='*90)
+              print(f'FILE: {p} | SIZE: {len(b)} | SHA256: {hashlib.sha256(b).hexdigest()}')
+              print('HEADER_HEX:', b[:96].hex(' '))
+              print('ASCII_STRINGS:')
+              strings = re.findall(rb'[\\x20-\\x7e]{4,}', b)
+              for s in strings[:160]:
+                  print(s[:240].decode('ascii', 'replace'))
+              print('UTF8_RUNS:')
+              found = []
+              for m in re.finditer(rb'[\\x20-\\x7e\\x80-\\xff]{4,}', b):
+                  chunk = m.group()
+                  try:
+                      t = chunk.decode('utf-8')
+                  except UnicodeDecodeError:
+                      continue
+                  if any(ord(c) > 127 for c in t):
+                      found.append(t[:240])
+              for t in found[:100]:
+                  print(t)
+          PY

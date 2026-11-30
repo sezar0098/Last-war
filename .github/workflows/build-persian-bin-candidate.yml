@@ -25,6 +25,77 @@ jobs:
           echo "Candidate file details:"
           ls -lh En.bin.candidate candidate-report.txt
 
+
+      - name: Package reversible Magisk test module
+        shell: bash
+        run: |
+          set -e
+          mkdir -p module/system/etc/lastwar
+          cp En.bin.candidate module/system/etc/lastwar/En.bin
+          cat > module/module.prop <<'EOF'
+          id=lastwar-persian-bin
+          name=Last War Persian EnBin Test
+          version=1.0
+          versionCode=1
+          author=LastWar Persian Project
+          description=Reversible experimental Persian En.bin replacement
+          EOF
+          cat > module/service.sh <<'EOF'
+          #!/system/bin/sh
+          MODDIR="${0%/*}"
+          LOCALE_DIR="/storage/emulated/0/Android/data/com.fun.lastwar.gp/files/locale"
+          SOURCE="$MODDIR/system/etc/lastwar/En.bin"
+          BACKUP_ROOT="/data/adb/lastwar-persian-bin-backup"
+          LOG="/data/adb/lastwar-persian-bin.log"
+          i=0
+          TARGET=""
+          VERSION=""
+          while [ "$i" -lt 180 ]; do
+            if [ -d "$LOCALE_DIR" ]; then
+              for d in "$LOCALE_DIR"/*; do
+                [ -d "$d" ] || continue
+                v="${d##*/}"
+                case "$v" in *[!0-9]*|"") continue ;; esac
+                if [ -f "$d/En.bin" ] && { [ -z "$VERSION" ] || [ "$v" -gt "$VERSION" ]; }; then
+                  VERSION="$v"
+                  TARGET="$d/En.bin"
+                fi
+              done
+            fi
+            [ -n "$TARGET" ] && break
+            sleep 2
+            i=$((i + 1))
+          done
+          if [ -z "$TARGET" ] || [ ! -s "$SOURCE" ]; then
+            echo "ERROR: locale En.bin or module payload missing at $(date)" >> "$LOG"
+            exit 0
+          fi
+          mkdir -p "$BACKUP_ROOT/$VERSION"
+          BACKUP="$BACKUP_ROOT/$VERSION/En.bin.original"
+          if [ ! -f "$BACKUP" ] && ! cmp -s "$TARGET" "$SOURCE"; then
+            cp -p "$TARGET" "$BACKUP" || { echo "ERROR: backup failed" >> "$LOG"; exit 1; }
+          fi
+          cp "$SOURCE" "$TARGET.tmp" || exit 1
+          chmod 0644 "$TARGET.tmp"
+          chown media_rw:media_rw "$TARGET.tmp" 2>/dev/null || true
+          mv -f "$TARGET.tmp" "$TARGET" || exit 1
+          echo "SUCCESS: Persian En.bin installed in locale $VERSION at $(date)" >> "$LOG"
+          EOF
+          cat > module/uninstall.sh <<'EOF'
+          #!/system/bin/sh
+          LOCALE_DIR="/storage/emulated/0/Android/data/com.fun.lastwar.gp/files/locale"
+          BACKUP_ROOT="/data/adb/lastwar-persian-bin-backup"
+          for BACKUP in "$BACKUP_ROOT"/*/En.bin.original; do
+            [ -f "$BACKUP" ] || continue
+            VERSION="$(basename "$(dirname "$BACKUP")")"
+            TARGET="$LOCALE_DIR/$VERSION/En.bin"
+            [ -d "$(dirname "$TARGET")" ] && cp -p "$BACKUP" "$TARGET"
+          done
+          EOF
+          chmod 0755 module/service.sh module/uninstall.sh
+          (cd module && zip -qr ../LastWarPersian-EnBin-Magisk.zip .)
+          ls -lh LastWarPersian-EnBin-Magisk.zip
+
       - name: Upload candidate artifact
         uses: actions/upload-artifact@v4
         with:
@@ -32,4 +103,5 @@ jobs:
           path: |
             En.bin.candidate
             candidate-report.txt
+            LastWarPersian-EnBin-Magisk.zip
           retention-days: 14

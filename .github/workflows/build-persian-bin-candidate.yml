@@ -1,0 +1,35 @@
+name: Build Persian En.bin candidate
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "tools/build_fa_bin_candidate.py"
+      - ".github/workflows/build-persian-bin-candidate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build conservative candidate
+        shell: bash
+        run: |
+          python tools/build_fa_bin_candidate.py
+          echo
+          echo "Candidate file details:"
+          ls -lh En.bin.candidate candidate-report.txt
+
+      - name: Upload candidate artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LastWar-Persian-EnBin-Candidate
+          path: |
+            En.bin.candidate
+            candidate-report.txt
+          retention-days: 14

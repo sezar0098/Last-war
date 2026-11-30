@@ -80,6 +80,9 @@ def main():
         if placeholders(original) != placeholders(translated):
             counts["placeholder_mismatch"] += 1
             continue
+        if encoded == value_bytes:
+            counts["already_same_text"] += 1
+            continue
         updated[i+1] = encoded
         changed.append(key)
         counts["replaced"] += 1

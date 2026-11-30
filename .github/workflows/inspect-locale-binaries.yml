@@ -50,6 +50,34 @@ jobs:
                       candidates.append((label, d))
                       out.append(f"{label}_decompress=OK size={len(d)}")
                       out.append(f"{label}_first_96={d[:96]!r}")
+                      if name == "en.bin" and label == "gzip":
+                          out.append(f"bin_header_u32_le={int.from_bytes(d[:4], 'little')}")
+                          for width in (1, 2, 4):
+                              pos = 4
+                              vals = []
+                              ok = True
+                              while pos < len(d):
+                                  if pos + width > len(d):
+                                      ok = False
+                                      break
+                                  n = int.from_bytes(d[pos:pos+width], "little")
+                                  pos += width
+                                  if n > 100000 or pos + n > len(d):
+                                      ok = False
+                                      break
+                                  chunk = d[pos:pos+n]
+                                  pos += n
+                                  try:
+                                      vals.append(chunk.decode("utf-8"))
+                                  except UnicodeDecodeError:
+                                      ok = False
+                                      break
+                              out.append(f"length_prefix_{width}byte_parse={'OK' if ok and pos == len(d) else 'FAIL'} tokens={len(vals)} end={pos}/{len(d)}")
+                              if ok and pos == len(d):
+                                  out.append(f"length_prefix_{width}byte_first_30={vals[:30]!r}")
+                                  out.append(f"length_prefix_{width}byte_last_10={vals[-10:]!r}")
+                                  out.append(f"length_prefix_{width}byte_numeric_tokens={sum(v.isdigit() for v in vals)}")
+                                  out.append(f"length_prefix_{width}byte_token_pairs={len(vals)//2}")
                       try:
                           s = d.decode("utf-8-sig")
                           lines = s.splitlines()

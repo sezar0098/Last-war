@@ -161,6 +161,20 @@ jobs:
           numeric_mismatches = [(k, v.decode("utf-8", errors="replace")[:80], rows.get(k, "")[:80]) for k,v in numeric if k in rows and v.decode("utf-8", errors="replace") != rows[k]]
           print("binary_numeric_source_mismatches=", len(numeric_mismatches))
           print("binary_numeric_mismatch_samples=", numeric_mismatches[:10])
+
+          # Inspect token positions to determine whether numeric IDs always occupy key slots.
+          num_positions = [i for i,t in enumerate(tokens) if t.isdigit()]
+          print("numeric_token_even_positions=", sum(i % 2 == 0 for i in num_positions))
+          print("numeric_token_odd_positions=", sum(i % 2 == 1 for i in num_positions))
+          print("numeric_token_position_samples=", [(i, tokens[i].decode("ascii")) for i in num_positions[:30]])
+          for idx in range(230, 251):
+              if idx < len(tokens):
+                  print(f"token_{idx}=", repr(tokens[idx][:180]))
+          adjacent = [(i, t.decode("ascii"), tokens[i+1]) for i,t in enumerate(tokens[:-1]) if t.isdigit()]
+          adjacent_match = [(i,k) for i,k,v in adjacent if k in rows and v.decode("utf-8", errors="replace").rstrip() == rows[k].rstrip()]
+          print("numeric_adjacent_pairs=", len(adjacent))
+          print("numeric_adjacent_source_matches=", len(adjacent_match))
+          print("numeric_adjacent_match_samples=", adjacent_match[:20])
           PY
 
       - name: Upload inspection report

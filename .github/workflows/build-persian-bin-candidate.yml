@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           set -e
-          mkdir -p module/system/etc/lastwar
+          mkdir -p module/system/etc/lastwar module/META-INF/com/google/android
           cp En.bin.candidate module/system/etc/lastwar/En.bin
           cat > module/module.prop <<'EOF'
           id=lastwar-persian-bin
@@ -92,7 +92,23 @@ jobs:
             [ -d "$(dirname "$TARGET")" ] && cp -p "$BACKUP" "$TARGET"
           done
           EOF
-          chmod 0755 module/service.sh module/uninstall.sh
+          cat > module/META-INF/com/google/android/update-binary <<'EOF'
+          #!/sbin/sh
+          umask 022
+          OUTFD=$2
+          ZIPFILE=$3
+          mount /data 2>/dev/null
+          if [ ! -f /data/adb/magisk/util_functions.sh ]; then
+            echo "! Magisk util_functions.sh not found" >&$OUTFD
+            exit 1
+          fi
+          . /data/adb/magisk/util_functions.sh
+          install_module
+          EOF
+          cat > module/META-INF/com/google/android/updater-script <<'EOF'
+          #MAGISK
+          EOF
+          chmod 0755 module/service.sh module/uninstall.sh module/META-INF/com/google/android/update-binary
           (cd module && zip -qr ../LastWarPersian-EnBin-Magisk.zip .)
           ls -lh LastWarPersian-EnBin-Magisk.zip
 

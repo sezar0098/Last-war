@@ -67,11 +67,17 @@ jobs:
                                       break
                                   chunk = d[pos:pos+n]
                                   pos += n
-                                  try:
-                                      vals.append(chunk.decode("utf-8"))
-                                  except UnicodeDecodeError:
-                                      ok = False
-                                      break
+                                  vals.append(chunk.decode("utf-8", errors="replace"))
+                              if width == 1:
+                                  out.append(f"one_byte_replacement_chars={sum(v.count(chr(0xfffd)) for v in vals)}")
+                                  out.append(f"one_byte_first_40_tokens={vals[:40]!r}")
+                                  out.append(f"one_byte_last_20_tokens={vals[-20:]!r}")
+                                  out.append(f"one_byte_numeric_tokens={sum(v.isdigit() for v in vals)}")
+                                  out.append(f"one_byte_token_pairs={len(vals)//2}")
+                                  out.append(f"one_byte_full_consumption={pos == len(d)}")
+                                  out.append(f"one_byte_parse_end={pos}/{len(d)}")
+                                  bad = [(i, v.encode("unicode_escape").decode()) for i, v in enumerate(vals) if chr(0xfffd) in v]
+                                  out.append(f"one_byte_bad_token_samples={bad[:20]!r}")
                               out.append(f"length_prefix_{width}byte_parse={'OK' if ok and pos == len(d) else 'FAIL'} tokens={len(vals)} end={pos}/{len(d)}")
                               if ok and pos == len(d):
                                   out.append(f"length_prefix_{width}byte_first_30={vals[:30]!r}")

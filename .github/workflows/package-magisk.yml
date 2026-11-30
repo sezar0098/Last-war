@@ -16,6 +16,8 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
       - name: Download completed Persian localization artifact
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

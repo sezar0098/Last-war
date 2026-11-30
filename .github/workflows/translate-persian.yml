@@ -1,5 +1,5 @@
 name: Translate full game localization to Persian (NLLB offline)
-# Incomplete runs are automatically resumed by continue-persian.yml.
+# Re-run from the saved checkpoint; allow the final remaining batch to finish.
 
 on:
   workflow_dispatch:
@@ -38,7 +38,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          python3 tools/translate_fa.py --limit 50000 --checkpoint 100 --batch-size 8 --max-seconds 18000
+          python3 tools/translate_fa.py --limit 50000 --checkpoint 100 --batch-size 8 --max-seconds 20000
           status=$?
           echo "TRANSLATOR_EXIT_CODE=$status"
           exit 0

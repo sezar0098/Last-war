@@ -1,0 +1,94 @@
+name: Package Last War Persian Magisk module
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download completed Persian localization artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -fL --retry 3 \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/artifacts/15344748052/zip" \
+            -o localization.zip
+          mkdir artifact
+          unzip -q localization.zip -d artifact
+      - name: Assemble Magisk module
+        run: |
+          set -euo pipefail
+          SOURCE="$(find artifact -type f -name 'extracted-fa.bytes' -print -quit)"
+          if [ -z "$SOURCE" ]; then
+            echo "extracted-fa.bytes was not found in the localization artifact"
+            find artifact -maxdepth 3 -type f
+            exit 1
+          fi
+          mkdir -p LastWarPersian/system/etc/lastwar
+          cp "$SOURCE" LastWarPersian/system/etc/lastwar/En.bytes
+          cat > LastWarPersian/module.prop <<'EOF'
+          id=lastwar-persian
+          name=Last War Persian Localization
+          version=1.0
+          versionCode=1
+          author=Omid + ChatGPT
+          description=Replaces the Last War English localization file with the Persian build. Original file is backed up.
+          EOF
+          cat > LastWarPersian/service.sh <<'EOF'
+          #!/system/bin/sh
+          MODDIR="${0%/*}"
+          TARGET="/storage/emulated/0/Android/data/com.fun.lastwar.gp/files/locale/23714/En.bytes"
+          SOURCE="$MODDIR/system/etc/lastwar/En.bytes"
+          BACKUP_DIR="/data/adb/lastwar-persian-backup"
+          BACKUP="$BACKUP_DIR/En.bytes.original"
+          LOG="/data/adb/lastwar-persian.log"
+
+          # Wait for Android user storage and the game's locale file.
+          i=0
+          while [ ! -f "$TARGET" ] && [ "$i" -lt 90 ]; do
+            sleep 2
+            i=$((i + 1))
+          done
+
+          if [ ! -f "$TARGET" ] || [ ! -s "$SOURCE" ]; then
+            echo "Target or Persian file missing; no change made." >> "$LOG"
+            exit 0
+          fi
+
+          mkdir -p "$BACKUP_DIR"
+          if [ ! -f "$BACKUP" ]; then
+            cp -p "$TARGET" "$BACKUP" || exit 1
+          fi
+
+          cp "$SOURCE" "$TARGET.tmp" || exit 1
+          chmod 0644 "$TARGET.tmp"
+          chown media_rw:media_rw "$TARGET.tmp" 2>/dev/null || true
+          mv -f "$TARGET.tmp" "$TARGET" || exit 1
+          echo "Persian En.bytes installed at $(date)" >> "$LOG"
+          EOF
+          cat > LastWarPersian/uninstall.sh <<'EOF'
+          #!/system/bin/sh
+          TARGET="/storage/emulated/0/Android/data/com.fun.lastwar.gp/files/locale/23714/En.bytes"
+          BACKUP="/data/adb/lastwar-persian-backup/En.bytes.original"
+          if [ -f "$BACKUP" ]; then
+            cp -p "$BACKUP" "$TARGET"
+            rm -f "$BACKUP"
+          fi
+          EOF
+          chmod 0755 LastWarPersian/service.sh LastWarPersian/uninstall.sh
+          cd LastWarPersian
+          zip -qr ../LastWarPersian-Magisk.zip .
+      - name: Upload installable Magisk ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: LastWarPersian-Magisk
+          path: LastWarPersian-Magisk.zip
+          if-no-files-found: error
+          retention-days: 30

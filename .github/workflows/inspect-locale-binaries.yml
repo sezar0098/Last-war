@@ -147,14 +147,14 @@ jobs:
           eligible = [(k,v) for k,v in numeric if k in fa and len(str(fa[k]).encode("utf-8")) <= 255]
           print("binary_translatable_under_255=", len(eligible))
           print("binary_translations_over_255=", sum(k in fa and len(str(fa[k]).encode("utf-8")) > 255 for k,_ in numeric))
-          print("binary_value_original_invalid_utf8=", sum(1 for _,v in numeric if not _valid_utf8(v)))
-          print("binary_eligible_samples=", [(k, fa[k]) for k,_ in eligible[:8]])
           def _valid_utf8(v):
               try:
                   v.decode("utf-8")
                   return True
               except UnicodeDecodeError:
                   return False
+          print("binary_value_original_invalid_utf8=", sum(1 for _,v in numeric if not _valid_utf8(v)))
+          print("binary_eligible_samples=", [(k, fa[k]) for k,_ in eligible[:8]])
           PY
 
       - name: Upload inspection report

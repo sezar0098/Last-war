@@ -2,6 +2,11 @@ name: Package Last War Persian Magisk module
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/package-magisk.yml
 
 permissions:
   actions: read

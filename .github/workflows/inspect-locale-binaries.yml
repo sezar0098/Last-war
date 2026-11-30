@@ -1,0 +1,83 @@
+name: Inspect locale binaries
+
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-locale-binaries.yml"
+      - "en.bin"
+      - "en.bytes"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect binary structure
+        shell: bash
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import gzip, zlib, hashlib, math, collections
+
+          out = []
+          for name in ("en.bin", "en.bytes"):
+              p = Path(name)
+              if not p.exists():
+                  out.append(f"{name}: MISSING")
+                  continue
+              b = p.read_bytes()
+              out.append(f"\n=== {name} ===")
+              out.append(f"size={len(b)}")
+              out.append(f"sha256={hashlib.sha256(b).hexdigest()}")
+              out.append(f"first_64_hex={b[:64].hex(' ')}")
+              out.append(f"first_32_repr={b[:32]!r}")
+              out.append(f"gzip_magic={b[:2] == bytes.fromhex('1f8b')}")
+              out.append(f"zlib_header={b[:2].hex()}")
+              candidates = []
+              for label, fn in (
+                  ("gzip", gzip.decompress),
+                  ("zlib", zlib.decompress),
+                  ("raw_deflate", lambda x: zlib.decompress(x, -15)),
+              ):
+                  try:
+                      d = fn(b)
+                      candidates.append((label, d))
+                      out.append(f"{label}_decompress=OK size={len(d)}")
+                      out.append(f"{label}_first_96={d[:96]!r}")
+                      try:
+                          s = d.decode("utf-8-sig")
+                          lines = s.splitlines()
+                          eq = sum("=" in line for line in lines)
+                          fa = sum(any('\u0600' <= c <= '\u06ff' for c in line) for line in lines)
+                          out.append(f"{label}_utf8=OK lines={len(lines)} keyvalue_lines={eq} persian_lines={fa}")
+                          out.append(f"{label}_text_sample={s[:500]!r}")
+                      except UnicodeDecodeError as e:
+                          out.append(f"{label}_utf8=FAIL {e}")
+                  except Exception as e:
+                      out.append(f"{label}_decompress=FAIL {type(e).__name__}: {e}")
+              if not candidates:
+                  out.append("No standard gzip/zlib/raw-deflate stream decoded at offset 0.")
+              # Probe common embedded stream offsets without dumping binary data.
+              hits = []
+              for sig, label in ((b'\x1f\x8b\x08', 'gzip'), (b'PK\x03\x04', 'zip')):
+                  pos = b.find(sig)
+                  if pos >= 0:
+                      hits.append(f"{label}@{pos}")
+              out.append("embedded_signatures=" + (", ".join(hits) if hits else "none"))
+          report = "\n".join(out) + "\n"
+          Path("locale-binary-report.txt").write_text(report, encoding="utf-8")
+          print(report)
+          PY
+
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: locale-binary-inspection
+          path: locale-binary-report.txt
+          retention-days: 7

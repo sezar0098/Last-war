@@ -155,6 +155,12 @@ jobs:
                   return False
           print("binary_value_original_invalid_utf8=", sum(1 for _,v in numeric if not _valid_utf8(v)))
           print("binary_eligible_samples=", [(k, fa[k]) for k,_ in eligible[:8]])
+          nonnumeric = [(k.decode("utf-8", errors="replace"), v.decode("utf-8", errors="replace")) for k,v in pairs if not k.isdigit()]
+          print("binary_nonnumeric_pairs=", len(nonnumeric))
+          print("binary_nonnumeric_samples=", nonnumeric[:30])
+          numeric_mismatches = [(k, v.decode("utf-8", errors="replace")[:80], rows.get(k, "")[:80]) for k,v in numeric if k in rows and v.decode("utf-8", errors="replace") != rows[k]]
+          print("binary_numeric_source_mismatches=", len(numeric_mismatches))
+          print("binary_numeric_mismatch_samples=", numeric_mismatches[:10])
           PY
 
       - name: Upload inspection report

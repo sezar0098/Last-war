@@ -109,6 +109,29 @@ jobs:
           print(report)
           PY
 
+      - name: Check Persian translations against binary limits
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, gzip, re
+          from pathlib import Path
+          fa = json.loads(Path("translations/fa.json").read_text(encoding="utf-8"))
+          src = gzip.decompress(Path("en.bytes").read_bytes()).decode("utf-8-sig")
+          rows = dict(line.split("=", 1) for line in src.splitlines() if "=" in line)
+          print("fa_json_type=", type(fa).__name__)
+          print("fa_entries=", len(fa))
+          print("source_entries=", len(rows))
+          print("matching_ids=", len(set(fa) & set(rows)))
+          print("unknown_ids=", len(set(fa) - set(rows)))
+          print("sample_fa=", list(fa.items())[:5])
+          print("persian_entries=", sum(any("\\u0600" <= ch <= "\\u06ff" for ch in str(v)) for v in fa.values()))
+          print("utf8_values_over_255_bytes=", sum(len(str(v).encode("utf-8")) > 255 for v in fa.values()))
+          too_long = [(k, len(str(v).encode("utf-8"))) for k,v in fa.items() if len(str(v).encode("utf-8")) > 255]
+          print("too_long_samples=", too_long[:25])
+          print("max_value_utf8_bytes=", max((len(str(v).encode("utf-8")) for v in fa.values()), default=0))
+          print("empty_values=", sum(not str(v).strip() for v in fa.values()))
+          PY
+
       - name: Upload inspection report
         uses: actions/upload-artifact@v4
         with:
